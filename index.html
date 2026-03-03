@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <title>Page Title</title>
+        <style type+"text/css">
+        * { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: #0a0705;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  font-family: Georgia, serif;
+  width: 100vw;
+  height: 100vh;
+}
+
+canvas {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#ui {
+  position: absolute;
+  top: 14px;
+  left: 0; right: 0;
+  text-align: center;
+  pointer-events: none;
+  z-index: 5;
+}
+
+#ui h1 {
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 7px;
+  text-transform: uppercase;
+  color: #f5c77e;
+}
+
+#ui p {
+  margin-top: 4px;
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: rgba(245,199,126,0.4);
+  text-transform: uppercase;
+}
+
+#sym-info {
+  position: absolute;
+  top: 70px;
+  left: 0; right: 0;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: rgba(245,199,126,0.3);
+  text-transform: uppercase;
+  pointer-events: none;
+  z-index: 5;
+}
+
+#controls {
+  position: absolute;
+  bottom: 20px;
+  left: 0; right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  z-index: 5;
+}
+
+.btn {
+  background: rgba(245,199,126,0.1);
+  border: 1px solid rgba(245,199,126,0.35);
+  color: rgba(245,199,126,0.9);
+  font-family: Georgia, serif;
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  padding: 9px 15px;
+  border-radius: 30px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn:active {
+  background: rgba(245,199,126,0.25);
+}
+</style>
+    </head>
+    <body>
+      <script>
+        window.onload = function() {
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W = canvas.width  = window.innerWidth  || 360;
+let H = canvas.height = window.innerHeight || 640;
+let cx = W / 2, cy = H / 2;
+
+const bg = document.createElement('canvas');
+const bgCtx = bg.getContext('2d');
+bg.width = W; bg.height = H;
+bgCtx.fillStyle = '#0a0705';
+bgCtx.fillRect(0, 0, W, H);
+
+window.addEventListener('resize', () => {
+  W = canvas.width = bg.width = window.innerWidth || 360;
+  H = canvas.height = bg.height = window.innerHeight || 640;
+  cx = W / 2; cy = H / 2;
+  bgCtx.fillStyle = '#0a0705';
+  bgCtx.fillRect(0, 0, W, H);
+});
+
+let symmetry = 8;
+let colorIdx = 0;
+const lastPts = {};
+
+const PALETTES = [
+  ['#f5c77e','#e8956a','#f0a040','#fde9b0','#c8773a'],
+  ['#f7a8c4','#e07090','#ffd1e8','#c45070','#ff85a1'],
+  ['#5b9bd5','#2c5f9e','#a8d0f0','#1a3a6e','#7fb8e8'],
+  ['#52c07a','#207a3e','#a8f0c8','#0f5228','#80e0a8'],
+  ['#a87cde','#6a3aaa','#d4b0f8','#3d1870','#c090f0'],
+];
+const PAL_NAMES = ['Tibetan Gold','Rose Quartz','Lapis Blue','Emerald','Amethyst'];
+let palette = PALETTES[0];
+
+const particles = [];
+
+class Grain {
+  constructor(x, y, col) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 1 + Math.random() * 2.5;
+    this.x = x; this.y = y;
+    this.vx = Math.cos(a) * sp;
+    this.vy = Math.sin(a) * sp - 1.2;
+    this.col = col;
+    this.r = 0.6 + Math.random() * 2;
+    this.life = 0;
+    this.max = 25 + Math.random() * 20;
+    this.g = 0.07 + Math.random() * 0.05;
+  }
+  update() {
+    this.life++;
+    this.vy += this.g;
+    this.vx *= 0.97; this.vy *= 0.97;
+    this.x += this.vx; this.y += this.vy;
+    return this.life < this.max;
+  }
+  draw() {
+    ctx.globalAlpha = 1 - this.life / this.max;
+    ctx.fillStyle = this.col;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function randCol() {
+  return palette[Math.floor(Math.random() * palette.length)];
+}
+
+function spawnBurst(ox, oy) {
+  const dx = ox - cx, dy = oy - cy;
+  const baseA = Math.atan2(dy, dx);
+  const r = Math.sqrt(dx*dx + dy*dy);
+  const col = randCol();
+  for (let s = 0; s < symmetry; s++) {
+    const rot = (s / symmetry) * Math.PI * 2;
+    for (let m = 0; m < 2; m++) {
+      const a = m === 0 ? baseA + rot : -baseA + rot;
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      for (let i = 0; i < 4; i++) {
+        if (particles.length < 5000)
+          particles.push(new Grain(px, py, col));
+      }
+    }
+  }
+}
+
+function paintStroke(ox, oy, lx, ly) {
+  const dx = ox-cx, dy = oy-cy;
+  const ldx = lx-cx, ldy = ly-cy;
+  const baseA = Math.atan2(dy, dx);
+  const lastA = Math.atan2(ldy, ldx);
+  const r  = Math.sqrt(dx*dx + dy*dy);
+  const lr = Math.sqrt(ldx*ldx + ldy*ldy);
+  const col = randCol();
+  for (let s = 0; s < symmetry; s++) {
+    const rot = (s / symmetry) * Math.PI * 2;
+    for (let m = 0; m < 2; m++) {
+      const fa = m === 0 ? baseA + rot : -baseA + rot;
+      const la = m === 0 ? lastA + rot : -lastA + rot;
+      const fx  = cx + Math.cos(fa) * r;
+      const fy  = cy + Math.sin(fa) * r;
+      const lxp = cx + Math.cos(la) * lr;
+      const lyp = cy + Math.sin(la) * lr;
+      bgCtx.globalAlpha = 0.6;
+      bgCtx.strokeStyle = col;
+      bgCtx.lineWidth = 1.8;
+      bgCtx.lineCap = 'round';
+      bgCtx.beginPath();
+      bgCtx.moveTo(lxp, lyp);
+      bgCtx.lineTo(fx, fy);
+      bgCtx.stroke();
+      bgCtx.globalAlpha = 0.25;
+      bgCtx.fillStyle = col;
+      bgCtx.beginPath();
+      bgCtx.arc(fx, fy, 4, 0, Math.PI * 2);
+      bgCtx.fill();
+    }
+  }
+  bgCtx.globalAlpha = 1;
+}
+
+function loop() {
+  requestAnimationFrame(loop);
+  ctx.globalAlpha = 1;
+  ctx.drawImage(bg, 0, 0);
+  const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 50);
+  cg.addColorStop(0, 'rgba(245,199,126,0.15)');
+  cg.addColorStop(1, 'transparent');
+  ctx.fillStyle = cg;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 50, 0, Math.PI * 2);
+  ctx.fill();
+  for (let i = particles.length - 1; i >= 0; i--) {
+    if (!particles[i].update()) particles.splice(i, 1);
+    else particles[i].draw();
+  }
+  ctx.globalAlpha = 1;
+}
+loop();
+
+function onStart(e) {
+  e.preventDefault();
+  const list = e.changedTouches || [e];
+  for (let t of list) {
+    const id = t.identifier !== undefined ? t.identifier : 'ms';
+    lastPts[id] = { x: t.clientX, y: t.clientY };
+    spawnBurst(t.clientX, t.clientY);
+  }
+}
+
+function onMove(e) {
+  e.preventDefault();
+  const list = e.changedTouches || [e];
+  for (let t of list) {
+    if (e.type === 'mousemove' && e.buttons === 0) continue;
+    const id = t.identifier !== undefined ? t.identifier : 'ms';
+    const last = lastPts[id];
+    if (last) {
+      paintStroke(t.clientX, t.clientY, last.x, last.y);
+      spawnBurst(t.clientX, t.clientY);
+    }
+    lastPts[id] = { x: t.clientX, y: t.clientY };
+  }
+}
+
+function onEnd(e) {
+  e.preventDefault();
+  const list = e.changedTouches || [e];
+  for (let t of list) {
+    delete lastPts[t.identifier !== undefined ? t.identifier : 'ms'];
+  }
+}
+
+canvas.addEventListener('touchstart',  onStart, { passive: false });
+canvas.addEventListener('touchmove',   onMove,  { passive: false });
+canvas.addEventListener('touchend',    onEnd,   { passive: false });
+canvas.addEventListener('touchcancel', onEnd,   { passive: false });
+canvas.addEventListener('mousedown',   onStart);
+canvas.addEventListener('mousemove',   onMove);
+canvas.addEventListener('mouseup',     onEnd);
+
+const symList = [4, 6, 8, 12, 16];
+let symIdx = 2;
+
+document.getElementById('btn-sym').addEventListener('click', () => {
+  symIdx = (symIdx + 1) % symList.length;
+  symmetry = symList[symIdx];
+  document.getElementById('btn-sym').textContent = 'Symmetry: ' + symmetry;
+  document.getElementById('sym-info').textContent = '⬡ ' + symmetry + '-fold symmetry';
+});
+
+document.getElementById('btn-color').addEventListener('click', () => {
+  colorIdx = (colorIdx + 1) % PALETTES.length;
+  palette = PALETTES[colorIdx];
+  const btn = document.getElementById('btn-color');
+  btn.textContent = PAL_NAMES[colorIdx];
+  setTimeout(() => { btn.textContent = 'Color'; }, 1500);
+});
+
+document.getElementById('btn-clear').addEventListener('click', () => {
+  bgCtx.fillStyle = '#0a0705';
+  bgCtx.fillRect(0, 0, W, H);
+  particles.length = 0;
+});
+
+}; // window.onload end</script>
+        <canvas id="c"></canvas>
+
+<div id="ui">
+  <h1>Sand Mandala</h1>
+  <p>Touch &amp; Draw — Sacred Geometry</p>
+</div>
+
+<div id="sym-info">⬡ 8-fold symmetry</div>
+
+<div id="controls">
+  <button class="btn" id="btn-sym">Symmetry: 8</button>
+  <button class="btn" id="btn-color">Color</button>
+  <button class="btn" id="btn-clear">Clear</button>
+</div>
+    </body>
+</html>
